@@ -1,0 +1,39 @@
+name: Publish daily sheet
+
+on:
+  schedule:
+    # Just after midnight and mid-morning in New York, so the sheet is there when
+    # the dive turns over and again once the day has a real crowd in it.
+    - cron: '23 5,9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the day's sheet
+        run: node scripts/publish.mjs
+      - name: Commit it
+        run: |
+          set -euo pipefail
+          git config user.name "krillion-sheets"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "Sheet unchanged"
+            exit 0
+          fi
+          git commit -m "Add $(TZ=America/New_York date +%F) sheet"
+          git push
