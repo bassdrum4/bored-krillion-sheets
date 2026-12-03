@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Test scoring
+        run: node --test scripts/scoring.test.mjs
       - name: Build the day's sheet
         run: node scripts/publish.mjs
       - name: Commit it

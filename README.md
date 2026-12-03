@@ -14,16 +14,15 @@ sheet per day and serves it over raw.githubusercontent.com. Nothing is derived p
 {
   "date": "2026-12-02",
   "generatedAt": "2026-12-02T13:24:00.000Z",
-  "source": "answer-popularity",
+  "source": "answer-popularity-estimate",
+  "scoringVersion": 2,
   "prompts": [
     { "text": "Name a shoe brand", "answers": [["Zutano", "krillion"], ["Bata", "plankton"]] }
   ]
 }
 ```
 
-Answers are rarest-first and carry a tier derived from where the answer sits in the day's plays:
-the most-played 10% are Plankton, then Too Clever, Schooler, Rare, Deep Cut, and the rarest 2% are
-One in a Krillion. Tiers are an approximation: the publisher no longer publishes its own.
+Answers are highest-score-first. Scoring version 2 estimates familiarity from the count relative to the most common response, selects exactly one attainable 100-point gem per round, and preserves all previously published tiers when new answers arrive. The official Too Clever designation is editorial and is not inferred from counts. These are estimates, not official tiers; existing legacy days are not rescored.
 
 ## Publishing
 
