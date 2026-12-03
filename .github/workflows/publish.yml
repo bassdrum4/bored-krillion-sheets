@@ -2,9 +2,11 @@ name: Publish daily sheet
 
 on:
   schedule:
-    # Just after midnight and mid-morning in New York, so the sheet is there when
-    # the dive turns over and again once the day has a real crowd in it.
-    - cron: '23 5,9 * * *'
+    # Cover both EST/EDT midnight and retry throughout the day.
+    - cron: '23 4,5,6,8,10,14,18,22 * * *'
+  push:
+    branches: [main]
+    paths: ['scripts/**', '.github/workflows/publish.yml']
   workflow_dispatch:
 
 permissions:
@@ -27,6 +29,8 @@ jobs:
         run: node --test scripts/scoring.test.mjs
       - name: Build the day's sheet
         run: node scripts/publish.mjs
+      - name: Verify today's complete sheet before publishing
+        run: node scripts/validate.mjs
       - name: Commit it
         run: |
           set -euo pipefail

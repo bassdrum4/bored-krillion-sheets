@@ -33,3 +33,22 @@ test('ties deterministic, duplicate casing not a second answer, invalid counts i
   assert.throws(() => scorePrompt({ Empty: 0 }), /No observed/);
   assert.throws(() => scorePrompt({ Valid: 10 }, [['X', 'krillion'], ['Y', 'krillion']]), /invalid/);
 });
+
+import { validateSheet } from './validate.mjs';
+test('publisher rejects incomplete, inflated, zero-gem, or legacy future sheets', () => {
+  const date = '2026-12-04';
+  const valid = () => ({ date, scoringVersion: 2, prompts: Array.from({length:7}, (_,i) => ({
+    text: 'Prompt ' + i, answers: [['Gem', 'krillion'], ['Other', 'deepcut']]
+  })) });
+  assert.doesNotThrow(() => validateSheet(valid(), date));
+  for (const bad of [
+    s => s.prompts[0].answers.push(['Another', 'krillion']),
+    s => s.prompts[2].answers[0][1] = 'deepcut',
+    s => s.prompts.pop(),
+    s => s.scoringVersion = 1,
+    s => s.prompts[3].answers.push(['gem', 'rare']),
+    s => s.prompts[3].answers.push(['Invalid', 'unknown'])
+  ]) {
+    const s = valid(); bad(s); assert.throws(() => validateSheet(s, date));
+  }
+});

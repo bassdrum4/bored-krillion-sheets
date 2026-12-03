@@ -26,7 +26,6 @@ Answers are highest-score-first. Scoring version 2 estimates familiarity from th
 
 ## Publishing
 
-`.github/workflows/publish.yml` runs at 05:23 and 09:23 UTC, and on demand, then commits the
-day's sheet. It needs no secrets.
+`.github/workflows/publish.yml` runs repeatedly throughout the day, on scoring changes, and on demand. Tests and independent sheet validation require exactly one Krillion per prompt before committing a current sheet. Invalid or incomplete sheets fail rather than publish. Existing published tiers are immutable. It needs no secrets.
 
 Not affiliated with Krillion.

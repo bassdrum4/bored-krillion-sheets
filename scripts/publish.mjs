@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { SCORING_VERSION, scorePrompt } from './scoring.mjs';
+import { validateSheet } from './validate.mjs';
 
 const API = 'https://krillion.io/api/';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,10 +44,11 @@ try {
   if (error.code !== 'ENOENT') throw error;
 }
 // Do not silently change points on a dive that players may have completed.
-if (previous && previous.scoringVersion !== SCORING_VERSION) {
+if (previous && previous.scoringVersion !== SCORING_VERSION && day < '2026-12-03') {
   console.log('Keeping already-published legacy dive; new scoring starts with the next dive.');
   process.exit(0);
 }
+if (previous) validateSheet(previous, day);
 if (previous && (previous.date !== day || previous.prompts?.length !== ROUNDS ||
     previous.prompts.some((prompt, index) => prompt.text !== String(today.prompts[index].text)))) {
   throw new Error('Previous sheet does not match this dive');
@@ -67,6 +69,7 @@ const sheet = {
   date: day, generatedAt: new Date().toISOString(), source: 'answer-popularity-estimate',
   scoringVersion: SCORING_VERSION, prompts
 };
+validateSheet(sheet, day);
 await mkdir(dirname(path), { recursive: true });
 await writeFile(path, JSON.stringify(sheet) + '\n');
 console.log(`Wrote ${path}: ${prompts.reduce((n, p) => n + p.answers.length, 0)} answers`);
