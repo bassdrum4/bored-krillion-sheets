@@ -2,8 +2,10 @@ name: Publish daily sheet
 
 on:
   schedule:
-    # Cover both EST/EDT midnight and retry throughout the day.
-    - cron: '23 4,5,6,8,10,14,18,22 * * *'
+    # Every 15 minutes around the clock, off the top of the hour. GitHub can
+    # delay a scheduled run for hours, so one late run must never decide when
+    # a day's sheet appears. A run with nothing new exits without a commit.
+    - cron: '7,22,37,52 * * * *'
   push:
     branches: [main]
     paths: ['scripts/**', '.github/workflows/publish.yml']
@@ -19,7 +21,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,7 +30,20 @@ jobs:
       - name: Test scoring
         run: node --test scripts/scoring.test.mjs
       - name: Build the day's sheet
-        run: node scripts/publish.mjs
+        run: |
+          set -euo pipefail
+          # A run that starts before krillion.io has the new day's popularity
+          # data should wait for it here instead of waiting for another
+          # scheduled run, which GitHub may delay for hours.
+          for attempt in 1 2 3 4 5 6 7 8; do
+            if node scripts/publish.mjs; then
+              exit 0
+            fi
+            echo "Attempt $attempt failed; retrying in 60 seconds."
+            sleep 60
+          done
+          echo "The day's sheet could not be built after 8 attempts." >&2
+          exit 1
       - name: Verify today's complete sheet before publishing
         run: node scripts/validate.mjs
       - name: Commit it
@@ -42,4 +57,12 @@ jobs:
             exit 0
           fi
           git commit -m "Add $(TZ=America/New_York date +%F) sheet"
-          git push
+          for attempt in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            sleep $((attempt * 10))
+            git pull --rebase origin main
+          done
+          echo "The sheet commit could not be pushed." >&2
+          exit 1
