@@ -52,3 +52,56 @@ test('publisher rejects incomplete, inflated, zero-gem, or legacy future sheets'
     const s = valid(); bad(s); assert.throws(() => validateSheet(s, date));
   }
 });
+
+import { buildPrompts } from './build-prompts.mjs';
+import { assertAlignedPrompts, promptKey } from './prompt-alignment.mjs';
+const date = '2027-01-01';
+const questions = () => ({date, prompts: Array.from({length: 7}, (_, i) => ({id:'p'+i,text:'Name something '+i+'!'}))});
+const popularity = () => ({date, prompts: Object.fromEntries(questions().prompts.map(p => [p.id,{Common:100, Gem:1}]))});
+const firstSheet = () => ({date, scoringVersion:2, prompts:buildPrompts(date,questions(),popularity())});
+
+test('formatting revisions preserve published prompt labels and every existing tier', () => {
+  const previous = firstSheet();
+  const today = questions();
+  today.prompts[0].text = '  NAME  SOMETHING 0?  ';
+  const unchanged = buildPrompts(date, today, popularity(), previous);
+  assert.deepEqual(unchanged, previous.prompts);
+  const popular = popularity();
+  popular.prompts.p0 = {Common:1, Gem:1000, New:3};
+  const refreshed = buildPrompts(date,today,popular,previous);
+  assert.equal(refreshed[0].text, previous.prompts[0].text);
+  for (const [answer,tier] of previous.prompts[0].answers) assert.equal(Object.fromEntries(refreshed[0].answers)[answer],tier);
+  assert.equal(refreshed[0].answers.length,3);
+  assert.deepEqual(refreshed.slice(1),previous.prompts.slice(1));
+});
+test('publisher refuses a substituted, expanded, swapped, or blank round before scoring', () => {
+  for (const edit of [
+    t=>t.prompts[6].text='Name another thing',
+    t=>t.prompts[6].text+=' (including another category)',
+    t=>[t.prompts[1],t.prompts[5]]=[t.prompts[5],t.prompts[1]],
+    t=>t.prompts[6].text='  ',
+    t=>t.prompts[6].id=t.prompts[5].id,
+    t=>t.prompts.pop()
+  ]) {
+    const today=questions(), previous=firstSheet(), before=JSON.stringify(previous);
+    edit(today);
+    assert.throws(()=>buildPrompts(date,today,popularity(),previous));
+    assert.equal(JSON.stringify(previous),before);
+  }
+});
+test('confirmation catches ID drift and popularity refuses absent or wrong IDs and dates', () => {
+  const first=questions(), later=questions();
+  later.prompts[6].id='other';
+  assert.throws(()=>assertAlignedPrompts(later.prompts,first.prompts),/round 7/);
+  for (const edit of [p=>p.date='2026-12-31',p=>delete p.prompts.p6,p=>{p.prompts.other=p.prompts.p6;delete p.prompts.p6;},p=>p.prompts.p6=[]]) {
+    const pop=popularity();edit(pop);
+    assert.throws(()=>buildPrompts(date,questions(),pop,firstSheet()));
+  }
+});
+test('presentation normalization does not erase meaningful punctuation or accents', () => {
+  assert.equal(promptKey(' Name something that’s white? '),promptKey("name something that's white!"));
+  assert.notEqual(promptKey('Name a C++ library'),promptKey('Name a C library'));
+  assert.notEqual(promptKey('Name a 3+ letter word'),promptKey('Name a 3 letter word'));
+  assert.notEqual(promptKey('Name a 2.5 kg item'),promptKey('Name a 25 kg item'));
+  assert.notEqual(promptKey('Name café'),promptKey('Name cafe'));
+});

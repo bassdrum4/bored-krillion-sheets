@@ -11,12 +11,13 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SCORING_VERSION, scorePrompt } from './scoring.mjs';
+import { SCORING_VERSION } from './scoring.mjs';
+import { buildPrompts } from './build-prompts.mjs';
+import { assertAlignedPrompts, assertReferencePrompts } from './prompt-alignment.mjs';
 import { validateSheet } from './validate.mjs';
 
 const API = 'https://krillion.io/api/';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ROUNDS = 7;
 const day = process.env.SHEET_DATE ||
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
 
@@ -31,7 +32,7 @@ async function get(path) {
 
 const today = await get('today');
 if (today?.date !== day) throw new Error(`Reference serves ${today?.date}, not ${day}`);
-if (!Array.isArray(today.prompts) || today.prompts.length !== ROUNDS) throw new Error('The reference did not serve seven prompts');
+assertReferencePrompts(today.prompts);
 
 const popular = await get('answer-popularity?date=' + encodeURIComponent(day));
 if (popular?.date !== day) throw new Error('The popularity aggregate is for another day');
@@ -48,19 +49,12 @@ if (previous && previous.scoringVersion !== SCORING_VERSION && day < '2026-12-03
   console.log('Keeping already-published legacy dive; new scoring starts with the next dive.');
   process.exit(0);
 }
-if (previous) validateSheet(previous, day);
-if (previous && (previous.date !== day || previous.prompts?.length !== ROUNDS ||
-    previous.prompts.some((prompt, index) => prompt.text !== String(today.prompts[index].text)))) {
-  throw new Error('Previous sheet does not match this dive');
-}
-const prompts = today.prompts.map((prompt, index) => {
-  const counts = popular.prompts?.[prompt.id];
-  if (!counts || typeof counts !== 'object') throw new Error('No popularity for ' + prompt.id);
-  return {
-    text: String(prompt.text),
-    answers: scorePrompt(counts, previous?.prompts[index]?.answers)
-  };
-});
+// Fetch the current prompts again after popularity, so a changed round or
+// date between requests cannot silently bind observations to the wrong text.
+const confirmed = await get('today');
+if (confirmed?.date !== day) throw new Error('Reference day changed during publication');
+assertAlignedPrompts(confirmed.prompts, today.prompts);
+const prompts = buildPrompts(day, confirmed, popular, previous);
 if (previous && JSON.stringify(previous.prompts) === JSON.stringify(prompts)) {
   console.log('No new answers; published scoring is unchanged.');
   process.exit(0);
